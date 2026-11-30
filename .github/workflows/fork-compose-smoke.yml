@@ -1,0 +1,38 @@
+name: Fork Compose smoke test
+
+on:
+  push:
+    branches: [codex/fork-compose-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  anonymous-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Run the published image with the default Compose command
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'docker compose down --volumes' EXIT
+          test ! -e .env
+          image=ghcr.io/sidorenkodv/1c-naparnik-admin:1.9.1
+          docker compose config --format json | jq -e --arg image "$image" '
+            .services["naparnik-admin"] | .image == $image and (has("build") | not)'
+          if docker image inspect "$image" >/dev/null 2>&1; then
+            echo "::error::The runner already has the image"
+            exit 1
+          fi
+          docker compose up -d
+          docker image inspect "$image" | jq -e '
+            .[0].RepoDigests | any(. == "ghcr.io/sidorenkodv/1c-naparnik-admin@sha256:21019e1a1f1ebd2431a81ee0e5612f854c3891a3ba205acded9a68e70cf08dcf")'
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:47851/healthz |
+            jq -e '.status == "ok" and .version == "1.9.1"'
+          curl -fsS -o /dev/null http://127.0.0.1:47850/
