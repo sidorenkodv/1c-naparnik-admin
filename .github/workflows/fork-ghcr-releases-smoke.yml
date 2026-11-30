@@ -1,0 +1,45 @@
+name: Verify Compose replaces a cached image
+
+on:
+  push:
+    branches: [codex/fork-ghcr-releases-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Update with the same Compose file and keep the named volume
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'docker compose down --volumes' EXIT
+          test ! -e .env
+          image=ghcr.io/sidorenkodv/1c-naparnik-admin:latest
+          docker compose config --format json | jq -e --arg image "$image" '
+            .services["naparnik-admin"] | .image == $image and .pull_policy == "always" and (has("build") | not)'
+          docker pull "$image"
+          published_image=$(docker image inspect --format '{{.Id}}' "$image")
+          fixture=$(docker create "$image")
+          stale_image=$(docker commit --change 'LABEL compose-smoke=stale' "$fixture" "$image")
+          docker rm -v "$fixture"
+          docker compose up -d --pull never
+          before=$(docker compose ps -q naparnik-admin)
+          test "$(docker inspect --format '{{.Image}}' "$before")" = "$stale_image"
+          docker compose exec -T naparnik-admin sh -c 'echo persisted > /data/compose-smoke.txt'
+          docker compose up -d
+          after=$(docker compose ps -q naparnik-admin)
+          test -n "$after"
+          test "$after" != "$before"
+          test "$(docker inspect --format '{{.Image}}' "$after")" = "$published_image"
+          test "$(docker compose exec -T naparnik-admin cat /data/compose-smoke.txt)" = persisted
+          docker image inspect --format '{{json .RepoDigests}}' "$image"
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:47851/healthz |
+            jq -e '.status == "ok" and .version == "1.9.1"'
