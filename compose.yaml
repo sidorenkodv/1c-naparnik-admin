@@ -1,6 +1,7 @@
 services:
   naparnik-admin:
-    image: ghcr.io/sidorenkodv/1c-naparnik-admin:1.9.1
+    image: ghcr.io/sidorenkodv/1c-naparnik-admin:latest
+    pull_policy: always
     hostname: localhost
     restart: unless-stopped
     stop_grace_period: 20s
