@@ -77,6 +77,16 @@ cp config.example.yaml config.yaml
 
 ### Docker Compose
 
+Для запуска готового образа из публичного GHCR форка:
+
+```bash
+git clone https://github.com/sidorenkodv/1c-naparnik-admin.git
+cd 1c-naparnik-admin
+docker compose up -d
+```
+
+`compose.yaml` использует тег `1.9.1`. Для обновления этого запуска укажите новый тег в поле `image` и повторите `docker compose up -d` в том же каталоге.
+
 Чтобы собрать локальный образ из исходников релиза 1.9.1:
 
 ```bash
